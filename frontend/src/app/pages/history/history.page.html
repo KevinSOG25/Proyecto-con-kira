@@ -5,9 +5,14 @@
       Tus semestres archivados con promedios históricos y evolución del PGA.
     </p>
   </div>
-  <button class="btn btn-outline-primary btn-sm" (click)="load()" [disabled]="loading()">
-    Actualizar
-  </button>
+  <div class="d-flex align-items-center gap-2">
+    <button class="btn btn-outline-primary btn-sm" (click)="load()" [disabled]="loading()">
+      Actualizar
+    </button>
+    <button class="btn btn-primary btn-sm" (click)="abrirRegistro()">
+      + Agregar semestre anterior
+    </button>
+  </div>
 </div>
 
 @if (error()) {
@@ -28,11 +33,18 @@
     <div class="card">
       <div class="card-body text-center text-muted py-5">
         <div class="empty-icon">📭</div>
-        <p class="mb-1">Aún no has cerrado ningún semestre.</p>
-        <p class="mb-3">Cuando cierres un periodo desde el Dashboard, aparecerá aquí.</p>
-        <button class="btn btn-primary btn-sm" (click)="irADashboard()">
-          Ir al Dashboard
-        </button>
+        <p class="mb-1">Aún no tienes semestres en tu historial.</p>
+        <p class="mb-3">
+          Cierra un periodo desde el Dashboard, o registra tus semestres anteriores manualmente.
+        </p>
+        <div class="d-flex justify-content-center gap-2 flex-wrap">
+          <button class="btn btn-primary btn-sm" (click)="abrirRegistro()">
+            + Agregar semestre anterior
+          </button>
+          <button class="btn btn-outline-secondary btn-sm" (click)="irADashboard()">
+            Ir al Dashboard
+          </button>
+        </div>
       </div>
     </div>
   } @else {
@@ -74,17 +86,26 @@
       </div>
     </div>
 
-    <!-- Línea de tiempo / acordeón -->
+    <!-- Línea de tiempo / acordeón (más reciente primero) -->
     <div class="timeline">
-      @for (s of d.semestres; track s.id) {
+      @for (s of semestresVista(); track s.id) {
         <div class="tl-item">
-          <div class="tl-dot"></div>
+          <div class="tl-dot" [class.tl-dot--manual]="s.esManual"></div>
           <div class="tl-card">
             <button class="tl-head" (click)="toggle(s.periodo)">
               <div class="tl-periodo">
-                <span class="tl-badge">{{ s.periodo }}</span>
+                <span class="tl-badge">
+                  {{ s.periodo }}
+                  @if (s.esManual) {
+                    <span class="tl-manual-badge" title="Cargado manualmente">Registro manual</span>
+                  }
+                </span>
                 <span class="tl-fecha">
-                  Cerrado el {{ s.fechaCierre | date: 'd MMM y' }}
+                  @if (s.esManual) {
+                    Registrado manualmente
+                  } @else {
+                    Cerrado el {{ s.fechaCierre | date: 'd MMM y' }}
+                  }
                 </span>
               </div>
               <div class="tl-metrics">
@@ -100,37 +121,52 @@
 
             @if (isOpen(s.periodo)) {
               <div class="tl-body">
-                <div class="tl-table">
-                  <div class="tl-row tl-row--head">
-                    <span>Materia</span>
-                    <span>Créditos</span>
-                    <span>Nota</span>
-                    <span>Estado</span>
-                  </div>
-                  @for (m of s.materias; track m.materiaId) {
-                    <div class="tl-row">
-                      <span class="tl-mat">
-                        @if (m.codigo) { <strong>{{ m.codigo }}</strong> · }{{ m.nombre }}
-                      </span>
-                      <span>{{ m.creditos }}</span>
-                      <span [ngClass]="notaClase(m.notaFinal)">
-                        {{ m.notaFinal.toFixed(2) }}
-                      </span>
-                      <span>
-                        @if (m.aprobada) {
-                          <span class="chip chip--ok">Aprobada</span>
-                        } @else {
-                          <span class="chip chip--no">Reprobada</span>
-                        }
-                      </span>
+                @if (s.materias.length > 0) {
+                  <div class="tl-table">
+                    <div class="tl-row tl-row--head">
+                      <span>Materia</span>
+                      <span>Créditos</span>
+                      <span>Nota</span>
+                      <span>Estado</span>
                     </div>
-                  }
-                </div>
+                    @for (m of s.materias; track m.materiaId) {
+                      <div class="tl-row">
+                        <span class="tl-mat">
+                          @if (m.codigo) { <strong>{{ m.codigo }}</strong> · }{{ m.nombre }}
+                        </span>
+                        <span>{{ m.creditos }}</span>
+                        <span [ngClass]="notaClase(m.notaFinal)">
+                          {{ m.notaFinal.toFixed(2) }}
+                        </span>
+                        <span>
+                          @if (m.aprobada) {
+                            <span class="chip chip--ok">Aprobada</span>
+                          } @else {
+                            <span class="chip chip--no">Reprobada</span>
+                          }
+                        </span>
+                      </div>
+                    }
+                  </div>
+                } @else {
+                  <p class="tl-empty-note">
+                    Promedio histórico registrado sin desglose de materias.
+                  </p>
+                }
 
                 <div class="tl-actions">
-                  <button class="btn btn-sm btn-outline-secondary" (click)="reabrir(s)">
-                    ↩︎ Reabrir este semestre
-                  </button>
+                  @if (s.esManual) {
+                    <button class="btn btn-sm btn-outline-primary" (click)="editar(s)">
+                      ✏️ Editar
+                    </button>
+                    <button class="btn btn-sm btn-outline-danger" (click)="eliminar(s)">
+                      🗑 Eliminar
+                    </button>
+                  } @else {
+                    <button class="btn btn-sm btn-outline-secondary" (click)="reabrir(s)">
+                      ↩︎ Reabrir este semestre
+                    </button>
+                  }
                 </div>
               </div>
             }
@@ -139,4 +175,145 @@
       }
     </div>
   }
+}
+
+<!-- ===================== MODAL REGISTRAR SEMESTRE ANTERIOR ===================== -->
+@if (modalOpen()) {
+  <div class="modal-backdrop-hist" (click)="cerrarModal()"></div>
+  <div class="modal-hist" role="dialog" aria-modal="true">
+    <div class="mh-head">
+      <h2>{{ editId() ? 'Editar semestre' : 'Registrar Semestre Anterior' }}</h2>
+      <button class="icon-btn" (click)="cerrarModal()" aria-label="Cerrar">✕</button>
+    </div>
+
+    <div class="mh-body">
+      @if (modalError()) {
+        <div class="alert alert-danger py-2">{{ modalError() }}</div>
+      }
+
+      <div class="mh-grid">
+        <label class="mh-field">
+          <span>Periodo</span>
+          <input
+            type="text"
+            class="form-control"
+            placeholder="ej. 2026-1"
+            [ngModel]="form().periodo"
+            (ngModelChange)="setFormField('periodo', $event)"
+          />
+        </label>
+        <label class="mh-field">
+          <span>Promedio del semestre</span>
+          <input
+            type="number"
+            class="form-control tabular-nums"
+            min="0"
+            max="5"
+            step="0.01"
+            placeholder="0.00 – 5.00"
+            [ngModel]="form().promedioFinal"
+            (ngModelChange)="setFormField('promedioFinal', $event)"
+          />
+        </label>
+        <label class="mh-field">
+          <span>Créditos cursados</span>
+          <input
+            type="number"
+            class="form-control tabular-nums"
+            min="0"
+            step="1"
+            placeholder="ej. 18"
+            [ngModel]="form().creditosCursados"
+            (ngModelChange)="onCreditosCursadosChange($event)"
+          />
+        </label>
+        <label class="mh-field">
+          <span>Créditos aprobados</span>
+          <input
+            type="number"
+            class="form-control tabular-nums"
+            min="0"
+            step="1"
+            placeholder="ej. 18"
+            [ngModel]="form().creditosAprobados"
+            (ngModelChange)="setFormField('creditosAprobados', $event)"
+          />
+        </label>
+      </div>
+
+      <!-- Sección colapsable de materias -->
+      <div class="mh-materias">
+        <button type="button" class="mh-toggle" (click)="toggleMaterias()">
+          {{ showMaterias() ? '−' : '+' }} Agregar materias del semestre
+          <span class="mh-opt">(opcional)</span>
+        </button>
+
+        @if (showMaterias()) {
+          <p class="mh-hint">
+            Deja esta sección vacía para guardar solo el promedio y los créditos,
+            o añade filas para ver el desglose.
+          </p>
+          <div class="mh-mat-table">
+            <div class="mh-mat-row mh-mat-row--head">
+              <span>Código</span>
+              <span>Nombre</span>
+              <span>Créditos</span>
+              <span>Nota</span>
+              <span></span>
+            </div>
+            @for (r of materiaRows(); track $index) {
+              <div class="mh-mat-row">
+                <input
+                  type="text"
+                  class="form-control form-control-sm"
+                  placeholder="ISIS-1221"
+                  [ngModel]="r.codigo"
+                  (ngModelChange)="setMateriaField($index, 'codigo', $event)"
+                />
+                <input
+                  type="text"
+                  class="form-control form-control-sm"
+                  placeholder="Nombre"
+                  [ngModel]="r.nombre"
+                  (ngModelChange)="setMateriaField($index, 'nombre', $event)"
+                />
+                <input
+                  type="number"
+                  class="form-control form-control-sm tabular-nums"
+                  min="0" max="30" step="1"
+                  [ngModel]="r.creditos"
+                  (ngModelChange)="setMateriaField($index, 'creditos', $event)"
+                />
+                <input
+                  type="number"
+                  class="form-control form-control-sm tabular-nums"
+                  min="0" max="5" step="0.1"
+                  [ngModel]="r.notaFinal"
+                  (ngModelChange)="setMateriaField($index, 'notaFinal', $event)"
+                />
+                <button
+                  type="button"
+                  class="mh-del"
+                  (click)="quitarMateria($index)"
+                  aria-label="Quitar materia"
+                >✕</button>
+              </div>
+            }
+          </div>
+          <button type="button" class="btn btn-sm btn-outline-secondary mt-2" (click)="agregarMateria()">
+            + Añadir materia
+          </button>
+        }
+      </div>
+    </div>
+
+    <div class="mh-foot">
+      <button class="btn btn-outline-secondary" (click)="cerrarModal()" [disabled]="saving()">
+        Cancelar
+      </button>
+      <button class="btn btn-primary" (click)="guardarRegistro()" [disabled]="saving() || !formValido()">
+        {{ saving() ? 'Guardando…' : (editId() ? 'Guardar cambios' : 'Guardar semestre') }}
+      </button>
+    </div>
+  </div>
 }

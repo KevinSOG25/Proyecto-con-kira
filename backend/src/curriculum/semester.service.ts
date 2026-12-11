@@ -16,7 +16,11 @@ import {
   SnapshotMateria,
 } from './entities/semester-history.entity';
 import { ApprovedCourse } from './entities/approved-course.entity';
-import { CloseSemesterDto, StartSemesterDto } from './dto/curriculum.dto';
+import {
+  CloseSemesterDto,
+  CreateManualHistoryDto,
+  StartSemesterDto,
+} from './dto/curriculum.dto';
 
 /** Nota mínima aprobatoria. */
 const APROBATORIA = 3.0;
@@ -219,11 +223,10 @@ export class SemesterService {
     const googleUserId = await this.resolveUser();
     const registros = await this.historyRepo.find({
       where: { googleUserId },
-      order: { periodo: 'DESC' },
     });
 
-    // PGA acumulado progresivo (de más antiguo a más nuevo) por si el
-    // frontend quiere graficar la evolución semestral vs. acumulada.
+    // Orden cronológico ascendente real (2024-2 -> 2025-1 -> ...): el PGA
+    // acumulado y la gráfica de línea dependen de este orden.
     const cronologico = [...registros].sort((a, b) =>
       a.periodo.localeCompare(b.periodo),
     );
@@ -239,13 +242,16 @@ export class SemesterService {
       );
     }
 
-    const semestres = registros.map((r) => ({
+    // Se devuelve en orden ascendente para que el frontend calcule la gráfica
+    // y el PGA acumulado en el orden real; la vista puede invertir para mostrar.
+    const semestres = cronologico.map((r) => ({
       id: r.id,
       periodo: r.periodo,
       fechaCierre: r.fechaCierre,
       promedioFinal: this.toNumber(r.promedioFinal),
       creditosCursados: r.creditosCursados,
       creditosAprobados: r.creditosAprobados,
+      esManual: r.esManual ?? false,
       pgaAcumulado: pgaPorPeriodo.get(r.periodo) ?? 0,
       materias: r.snapshotMaterias ?? [],
       horario: r.snapshotHorario ?? [],
@@ -262,6 +268,136 @@ export class SemesterService {
         (acc, r) => acc + r.creditosAprobados,
         0,
       ),
+    };
+  }
+
+  // ============================================================
+  //  Registro manual de semestres anteriores
+  // ============================================================
+  /**
+   * Registra (o actualiza por usuario+periodo) un semestre histórico manual,
+   * previo al uso de AcademicSync. No crea ni modifica materias activas. Si se
+   * incluyen materias aprobadas (nota >= 3.0), las sincroniza en ApprovedCourse.
+   */
+  async createManualHistory(dto: CreateManualHistoryDto) {
+    const googleUserId = await this.resolveUser();
+    const periodo = dto.periodo?.trim();
+    if (!periodo) {
+      throw new BadRequestException('Debes indicar el periodo del semestre.');
+    }
+
+    const creditosCursados = Math.round(dto.creditosCursados);
+    const creditosAprobados =
+      dto.creditosAprobados !== undefined && dto.creditosAprobados !== null
+        ? Math.round(dto.creditosAprobados)
+        : creditosCursados;
+    const promedioFinal = Number(Number(dto.promedioFinal).toFixed(2));
+
+    // Materias opcionales -> snapshot consolidado (mismo formato que un cierre).
+    const snapshotMaterias: SnapshotMateria[] = (dto.materias ?? []).map(
+      (m) => {
+        const notaFinal = Number(Number(m.notaFinal).toFixed(2));
+        return {
+          // Sin materia activa asociada: identificador sintético estable.
+          materiaId: `manual:${m.codigo}`,
+          codigo: m.codigo,
+          nombre: m.nombre,
+          creditos: this.toNumber(m.creditos),
+          notaFinal,
+          aprobada: notaFinal >= APROBATORIA,
+          evaluaciones: [],
+        };
+      },
+    );
+
+    const saved = await this.dataSource.transaction(async (manager) => {
+      let history = await manager.findOne(SemesterHistory, {
+        where: { googleUserId, periodo },
+      });
+      if (!history) {
+        history = manager.create(SemesterHistory, { googleUserId, periodo });
+        history.fechaCierre = new Date();
+      }
+      history.esManual = true;
+      history.promedioFinal = promedioFinal;
+      history.creditosCursados = creditosCursados;
+      history.creditosAprobados = creditosAprobados;
+      history.snapshotMaterias = snapshotMaterias;
+      // El registro manual no tiene horario.
+      history.snapshotHorario = history.snapshotHorario ?? [];
+      const row = await manager.save(history);
+
+      // Sincroniza aprobadas con código al pensum (upsert por usuario+codigo).
+      for (const m of snapshotMaterias) {
+        if (!m.aprobada || !m.codigo) continue;
+        let approved = await manager.findOne(ApprovedCourse, {
+          where: { googleUserId, codigo: m.codigo },
+        });
+        if (!approved) {
+          approved = manager.create(ApprovedCourse, {
+            googleUserId,
+            codigo: m.codigo,
+          });
+        }
+        approved.periodo = periodo;
+        approved.notaFinal = m.notaFinal;
+        await manager.save(approved);
+      }
+
+      return row;
+    });
+
+    this.logger.log(
+      `Semestre manual ${periodo} registrado (promedio ${promedioFinal}, ` +
+        `${snapshotMaterias.length} materias).`,
+    );
+
+    return {
+      id: saved.id,
+      periodo,
+      promedioFinal,
+      creditosCursados,
+      creditosAprobados,
+      esManual: true,
+      materias: snapshotMaterias,
+      mensaje: `Semestre ${periodo} registrado en tu historial.`,
+    };
+  }
+
+  /**
+   * Elimina un registro de historial por id. Pensado para corregir/borrar
+   * semestres cargados manualmente; no afecta materias activas. Si el registro
+   * tenía materias aprobadas propias de ese periodo, revierte esas aprobadas.
+   */
+  async deleteHistory(id: string) {
+    const googleUserId = await this.resolveUser();
+    const history = await this.historyRepo.findOne({
+      where: { id, googleUserId },
+    });
+    if (!history) {
+      throw new NotFoundException(`No existe el registro de historial ${id}.`);
+    }
+
+    await this.dataSource.transaction(async (manager) => {
+      // Revertir aprobadas registradas para ese periodo (si las hubo).
+      const codigos = (history.snapshotMaterias ?? [])
+        .filter((m) => m.aprobada && m.codigo)
+        .map((m) => m.codigo as string);
+      for (const codigo of codigos) {
+        await manager.delete(ApprovedCourse, {
+          googleUserId,
+          codigo,
+          periodo: history.periodo,
+        });
+      }
+      await manager.delete(SemesterHistory, { id: history.id });
+    });
+
+    this.logger.log(`Registro de historial ${history.periodo} eliminado.`);
+    return {
+      id,
+      periodo: history.periodo,
+      mensaje: `Semestre ${history.periodo} eliminado del historial.`,
     };
   }
 

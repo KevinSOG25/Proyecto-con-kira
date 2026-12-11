@@ -71,6 +71,14 @@ export class SemesterHistory {
   @Column({ name: 'creditos_aprobados', type: 'int', default: 0 })
   creditosAprobados: number;
 
+  /**
+   * true si el semestre fue cargado manualmente por el usuario (historial
+   * previo a AcademicSync) en vez de cerrarse desde materias activas. Define
+   * acciones del frontend: Editar/Eliminar vs. Reabrir.
+   */
+  @Column({ name: 'es_manual', type: 'boolean', default: false })
+  esManual: boolean;
+
   /** Snapshot consolidado de materias con notas finales y evaluaciones. */
   @Column({ name: 'snapshot_materias', type: 'jsonb', default: () => "'[]'" })
   snapshotMaterias: SnapshotMateria[];

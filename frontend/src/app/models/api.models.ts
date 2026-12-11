@@ -375,10 +375,45 @@ export interface SemesterHistoryEntry {
   promedioFinal: number;
   creditosCursados: number;
   creditosAprobados: number;
+  /** true si fue cargado manualmente (historial previo a AcademicSync). */
+  esManual: boolean;
   /** PGA acumulado hasta ese periodo (inclusive). */
   pgaAcumulado: number;
   materias: SnapshotMateria[];
   horario: SnapshotBloqueHorario[];
+}
+
+/** Una materia del desglose opcional de un semestre manual. */
+export interface ManualHistoryMateria {
+  codigo: string;
+  nombre: string;
+  creditos: number;
+  notaFinal: number;
+}
+
+export interface CreateManualHistoryPayload {
+  periodo: string;
+  promedioFinal: number;
+  creditosCursados: number;
+  creditosAprobados?: number;
+  materias?: ManualHistoryMateria[];
+}
+
+export interface ManualHistoryResult {
+  id: string;
+  periodo: string;
+  promedioFinal: number;
+  creditosCursados: number;
+  creditosAprobados: number;
+  esManual: boolean;
+  materias: SnapshotMateria[];
+  mensaje: string;
+}
+
+export interface DeleteHistoryResult {
+  id: string;
+  periodo: string;
+  mensaje: string;
 }
 
 export interface SemesterHistoryResponse {
