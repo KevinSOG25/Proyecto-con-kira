@@ -7,12 +7,15 @@ import {
   CloseSemesterPayload,
   CloseSemesterResult,
   CreateCurriculumItem,
+  CreateManualHistoryPayload,
   CriticalPathNode,
   CurriculumItem,
   CurriculumResponse,
   DegreeAuditResponse,
+  DeleteHistoryResult,
   DiscCatalog,
   GeminiProjection,
+  ManualHistoryResult,
   ReopenSemesterResult,
   SemesterHistoryResponse,
   SimulateNextSemesterResult,
@@ -102,9 +105,24 @@ export class CurriculumService {
     );
   }
 
-  /** Historial de semestres cerrados con promedios y desglose. */
+  /** Historial de semestres (orden ascendente) con promedios y desglose. */
   history(): Observable<SemesterHistoryResponse> {
     return this.http.get<SemesterHistoryResponse>(`${this.base}/history`);
+  }
+
+  /** Registra o actualiza un semestre anterior cargado manualmente. */
+  createManualHistory(
+    payload: CreateManualHistoryPayload,
+  ): Observable<ManualHistoryResult> {
+    return this.http.post<ManualHistoryResult>(
+      `${this.base}/history/manual`,
+      payload,
+    );
+  }
+
+  /** Elimina un registro de historial por id. */
+  deleteHistory(id: string): Observable<DeleteHistoryResult> {
+    return this.http.delete<DeleteHistoryResult>(`${this.base}/history/${id}`);
   }
 
   /** Materias aprobadas persistidas en el servidor. */

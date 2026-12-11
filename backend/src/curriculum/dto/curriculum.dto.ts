@@ -2,12 +2,15 @@ import {
   IsArray,
   IsBoolean,
   IsInt,
+  IsNumber,
   IsOptional,
   IsString,
   Max,
   MaxLength,
   Min,
+  ValidateNested,
 } from 'class-validator';
+import { Type } from 'class-transformer';
 
 export class CreateCurriculumItemDto {
   @IsString()
@@ -208,4 +211,61 @@ export class ProjectSemesterDto {
   @Min(1)
   @Max(24)
   creditosObjetivo?: number;
+}
+
+
+/** Una materia dentro de un semestre histórico cargado manualmente. */
+export class ManualHistoryMateriaDto {
+  @IsString()
+  @MaxLength(40)
+  codigo: string;
+
+  @IsString()
+  @MaxLength(200)
+  nombre: string;
+
+  @IsNumber()
+  @Min(0)
+  @Max(30)
+  creditos: number;
+
+  @IsNumber()
+  @Min(0)
+  @Max(5)
+  notaFinal: number;
+}
+
+/**
+ * Registro manual de un semestre anterior (cursado antes de usar AcademicSync).
+ * Se guarda en SemesterHistory sin tocar la tabla de materias activas. Si se
+ * reenvía el mismo periodo, se actualiza (upsert por usuario+periodo).
+ */
+export class CreateManualHistoryDto {
+  @IsString()
+  @MaxLength(20)
+  periodo: string;
+
+  @IsNumber()
+  @Min(0)
+  @Max(5)
+  promedioFinal: number;
+
+  @IsInt()
+  @Min(0)
+  @Max(40)
+  creditosCursados: number;
+
+  /** Si se omite, el backend asume igual a creditosCursados. */
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(40)
+  creditosAprobados?: number;
+
+  /** Desglose opcional de materias; [] si solo se registra el resumen. */
+  @IsOptional()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => ManualHistoryMateriaDto)
+  materias?: ManualHistoryMateriaDto[];
 }

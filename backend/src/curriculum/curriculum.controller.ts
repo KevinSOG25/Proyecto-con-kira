@@ -14,6 +14,7 @@ import { SemesterService } from './semester.service';
 import {
   CloseSemesterDto,
   CreateCurriculumItemDto,
+  CreateManualHistoryDto,
   ProjectSemesterDto,
   SimulateNextSemesterDto,
   StartSemesterDto,
@@ -90,10 +91,25 @@ export class CurriculumController {
     return this.semesterService.closeSemester(dto);
   }
 
-  /** Historial ordenado de semestres cerrados con promedios y desglose. */
+  /** Historial ordenado (ascendente) de semestres con promedios y desglose. */
   @Get('history')
   history() {
     return this.semesterService.history();
+  }
+
+  /**
+   * Registra o actualiza un semestre anterior cargado manualmente (previo a
+   * AcademicSync). No toca las materias activas.
+   */
+  @Post('history/manual')
+  createManualHistory(@Body() dto: CreateManualHistoryDto) {
+    return this.semesterService.createManualHistory(dto);
+  }
+
+  /** Elimina un registro de historial por id (corregir/borrar carga manual). */
+  @Delete('history/:id')
+  deleteHistory(@Param('id', ParseUUIDPipe) id: string) {
+    return this.semesterService.deleteHistory(id);
   }
 
   /** Materias aprobadas persistidas (para sincronizar el estado del pensum). */
