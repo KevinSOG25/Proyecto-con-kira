@@ -133,7 +133,9 @@
 .sim-stat {
   text-align: center;
   padding: 0.5rem 0.25rem;
-  background: rgba(255, 255, 255, 0.6);
+  /* Superficie secundaria adaptable al tema (no blanco fijo). */
+  background: var(--as-surface-sunken);
+  border: 1px solid var(--as-border);
   border-radius: 10px;
 }
 
@@ -146,10 +148,42 @@
 .sim-stat-value {
   font-size: 1.2rem;
   font-weight: 700;
+  color: var(--as-text);
 }
 
 .sim-stat-value--accent {
   color: var(--as-accent-strong);
+}
+
+/* En modo oscuro, el bloque de resultado (alert de Bootstrap) debe usar texto
+   claro de alto contraste sobre un fondo translúcido suave, no el tinte claro
+   por defecto de Bootstrap (texto oscuro sobre fondo oscuro, ilegible). */
+:host-context(html.dark) {
+  .sim-card .alert-success {
+    color: var(--as-success);
+    background: var(--as-success-soft);
+    border-color: color-mix(in srgb, var(--as-success) 35%, transparent);
+  }
+  .sim-card .alert-info {
+    color: var(--as-info);
+    background: rgba(14, 165, 233, 0.14);
+    border-color: color-mix(in srgb, var(--as-info) 35%, transparent);
+  }
+  .sim-card .alert-danger {
+    color: var(--as-danger);
+    background: var(--as-danger-soft);
+    border-color: color-mix(in srgb, var(--as-danger) 35%, transparent);
+  }
+  .sim-card .alert-secondary {
+    color: var(--as-warning);
+    background: var(--as-warning-soft);
+    border-color: color-mix(in srgb, var(--as-warning) 35%, transparent);
+  }
+
+  /* El mensaje en negrita hereda el color de alto contraste del alert. */
+  .sim-card .alert p {
+    color: inherit;
+  }
 }
 
 @media (max-width: 575.98px) {
