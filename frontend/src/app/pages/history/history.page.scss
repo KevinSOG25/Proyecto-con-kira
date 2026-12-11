@@ -44,11 +44,82 @@
   font-size: 0.95rem;
   font-weight: 600;
   color: var(--as-text);
-  margin-bottom: 0.75rem;
+  margin: 0;
 }
+
+/* Cabecera enriquecida: título + tendencia + leyenda compacta en una fila. */
+.chart-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.5rem 0.75rem;
+  margin-bottom: 0.9rem;
+}
+
+.chart-meta {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.trend-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.15rem 0.55rem;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  border: 1px solid transparent;
+
+  &--up {
+    color: var(--as-success);
+    background: var(--as-success-soft);
+    border-color: color-mix(in srgb, var(--as-success) 32%, transparent);
+  }
+  &--down {
+    color: var(--as-warning);
+    background: var(--as-warning-soft);
+    border-color: color-mix(in srgb, var(--as-warning) 32%, transparent);
+  }
+}
+
+.chart-legend {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.75rem;
+  font-size: 0.78rem;
+  color: var(--as-text-muted);
+
+  .cl-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+  }
+  .cl-swatch {
+    width: 0.85rem;
+    height: 0.85rem;
+    border-radius: 3px;
+    display: inline-block;
+
+    &--bar {
+      background: rgba(139, 92, 246, 0.28);
+      border: 1.5px solid #8b5cf6;
+    }
+    &--line {
+      height: 0;
+      width: 1rem;
+      border-radius: 0;
+      border-top: 3px solid #34d399;
+    }
+  }
+}
+
 .chart-wrap {
   position: relative;
-  height: 280px;
+  height: 300px;
 }
 
 /* ---- Línea de tiempo ---- */

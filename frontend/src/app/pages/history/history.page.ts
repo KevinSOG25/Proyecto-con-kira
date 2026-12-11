@@ -10,7 +10,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { BaseChartDirective } from 'ng2-charts';
-import { ChartData, ChartOptions } from 'chart.js';
+import { Chart, ChartData, ChartOptions, Plugin } from 'chart.js';
 import { finalize } from 'rxjs';
 import { CurriculumService } from '../../services/curriculum.service';
 import { ThemeService } from '../../services/theme.service';
@@ -77,13 +77,37 @@ export class HistoryPage implements OnInit {
     return [...s].reverse();
   });
 
-  lineChartData = signal<ChartData<'line'>>({ labels: [], datasets: [] });
-  lineChartOptions = signal<ChartOptions<'line'>>(this.buildOptions(false));
+  /** Gráfico combinado: barras (promedio) + línea (PGA acumulado). */
+  lineChartData = signal<ChartData<'bar'>>({ labels: [], datasets: [] });
+  lineChartOptions = signal<ChartOptions<'bar'>>(this.buildOptions(false));
+  /** Créditos por periodo, en el orden de las etiquetas (para el tooltip). */
+  private creditosPorPeriodo: number[] = [];
+
+  /** Plugins inline (línea de meta + etiquetas de valor). Reactivos al tema. */
+  lineChartPlugins = signal<Plugin<'bar'>[]>([]);
+
+  /**
+   * Tendencia del último semestre vs. el anterior (promedio semestral).
+   * null si hay menos de 2 semestres.
+   */
+  readonly tendencia = computed<{ delta: number; sube: boolean } | null>(() => {
+    const s = this.data()?.semestres ?? [];
+    if (s.length < 2) return null;
+    // semestres viene ascendente: los dos últimos son los más recientes.
+    const ultimo = s[s.length - 1].promedioFinal;
+    const previo = s[s.length - 2].promedioFinal;
+    const delta = Number((ultimo - previo).toFixed(2));
+    return { delta, sube: delta >= 0 };
+  });
 
   constructor() {
     effect(() => {
       const dark = this.theme.isDark();
       this.lineChartOptions.set(this.buildOptions(dark));
+      this.lineChartPlugins.set([this.buildValueLabelsPlugin(dark), this.buildMetaLinePlugin(dark)]);
+      // Rehace colores dependientes del tema (p. ej. borde de puntos).
+      const d = this.data();
+      if (d) this.buildChart(d);
     });
   }
 
@@ -102,7 +126,14 @@ export class HistoryPage implements OnInit {
       .subscribe({
         next: (res) => {
           this.data.set(res);
+          const dark = this.theme.isDark();
           this.buildChart(res);
+          // Recalcula opciones (min dinámico del eje Y depende de los datos).
+          this.lineChartOptions.set(this.buildOptions(dark));
+          this.lineChartPlugins.set([
+            this.buildValueLabelsPlugin(dark),
+            this.buildMetaLinePlugin(dark),
+          ]);
           // Expande el más reciente por defecto (último del arreglo ascendente).
           if (res.semestres.length) {
             this.expanded.set(res.semestres[res.semestres.length - 1].periodo);
@@ -332,67 +363,188 @@ export class HistoryPage implements OnInit {
     });
   }
 
-  // ---- Gráfica comparativa (semestral vs. acumulada/PGA) ----
+  // ---- Gráfica combinada (barras promedio + línea PGA acumulado) ----
+
+  /** Mínimo visible del eje Y: baja 0.35 bajo el menor dato, redondeado a 0.1. */
+  private minEjeY(): number {
+    const s = this.data()?.semestres ?? [];
+    if (!s.length) return 0;
+    const valores = s.flatMap((x) => [x.promedioFinal, x.pgaAcumulado]);
+    const minValor = Math.min(...valores);
+    return Math.max(0, Math.floor((minValor - 0.35) * 10) / 10);
+  }
+
   private buildChart(res: SemesterHistoryResponse): void {
-    // Orden cronológico ascendente para la línea de tiempo.
+    const dark = this.theme.isDark();
+    // Orden cronológico ascendente real para el eje X.
     const cronologico = [...res.semestres].sort((a, b) =>
       a.periodo.localeCompare(b.periodo),
     );
+    this.creditosPorPeriodo = cronologico.map((s) => s.creditosCursados);
+
+    // Borde de los puntos de la línea: oscuro en claro, claro en oscuro.
+    const pointBorder = dark ? '#18181b' : '#ffffff';
+
     this.lineChartData.set({
       labels: cronologico.map((s) => s.periodo),
       datasets: [
         {
+          type: 'bar',
           label: 'Promedio semestral',
           data: cronologico.map((s) => Number(s.promedioFinal.toFixed(2))),
+          backgroundColor: 'rgba(139, 92, 246, 0.28)',
           borderColor: '#8b5cf6',
-          backgroundColor: 'rgba(139, 92, 246, 0.15)',
-          tension: 0.3,
-          fill: true,
-          pointRadius: 4,
+          borderWidth: 1.5,
+          borderRadius: 8,
+          borderSkipped: false,
+          maxBarThickness: 44,
+          barThickness: 36,
+          order: 2,
         },
         {
+          type: 'line',
           label: 'PGA acumulado',
           data: cronologico.map((s) => Number(s.pgaAcumulado.toFixed(2))),
-          borderColor: '#10b981',
-          backgroundColor: 'rgba(16, 185, 129, 0.1)',
-          tension: 0.3,
+          borderColor: '#34d399',
+          backgroundColor: '#34d399',
+          borderWidth: 3,
+          tension: 0.35,
           fill: false,
-          borderDash: [6, 4],
-          pointRadius: 4,
-        },
+          pointRadius: 5,
+          pointHoverRadius: 7,
+          pointBackgroundColor: '#34d399',
+          pointBorderColor: pointBorder,
+          pointBorderWidth: 2,
+          order: 1,
+        } as any,
       ],
     });
   }
 
-  private buildOptions(dark: boolean): ChartOptions<'line'> {
+  private buildOptions(dark: boolean): ChartOptions<'bar'> {
     const tick = dark ? '#a1a1aa' : '#64748b';
-    const grid = dark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.05)';
+    const grid = dark ? 'rgba(255, 255, 255, 0.06)' : 'rgba(0, 0, 0, 0.05)';
     const tipBg = dark ? '#27272a' : '#0f172a';
+    const min = this.minEjeY();
     return {
       responsive: true,
       maintainAspectRatio: false,
+      layout: { padding: { top: 24 } }, // espacio para las etiquetas de valor
       scales: {
         y: {
-          beginAtZero: true,
+          min,
           max: 5,
-          ticks: { stepSize: 1, color: tick },
+          ticks: { stepSize: 0.25, color: tick },
           grid: { color: grid },
+          border: { display: false },
         },
-        x: { ticks: { color: tick }, grid: { display: false } },
+        x: {
+          ticks: { color: tick },
+          grid: { display: false },
+          border: { display: false },
+        },
       },
       plugins: {
-        legend: {
-          display: true,
-          labels: { color: tick, usePointStyle: true },
-        },
+        legend: { display: false }, // leyenda compacta propia en la cabecera
         tooltip: {
           backgroundColor: tipBg,
           titleColor: '#fff',
           bodyColor: '#fff',
+          padding: 12,
+          displayColors: false,
           callbacks: {
-            label: (ctx) => `${ctx.dataset.label}: ${(ctx.parsed.y ?? 0).toFixed(2)} / 5.0`,
+            // Un solo cuadro con todas las métricas del periodo.
+            title: (items) => `Periodo ${items[0]?.label ?? ''}`,
+            label: () => '',
+            afterBody: (items) => {
+              const i = items[0]?.dataIndex ?? 0;
+              const ds = this.lineChartData().datasets;
+              const prom = Number(ds[0]?.data?.[i] ?? 0);
+              const pga = Number(ds[1]?.data?.[i] ?? 0);
+              const cred = this.creditosPorPeriodo[i] ?? 0;
+              return [
+                `Promedio semestral: ${prom.toFixed(2)}`,
+                `PGA acumulado: ${pga.toFixed(2)}`,
+                `Créditos del periodo: ${cred}`,
+              ];
+            },
           },
         },
+      },
+    };
+  }
+
+  /**
+   * Plugin inline: dibuja el valor numérico (toFixed(2)) encima de cada punto
+   * del PGA y encima de cada barra de promedio, con alto contraste.
+   */
+  private buildValueLabelsPlugin(dark: boolean): Plugin<'bar'> {
+    const barColor = dark ? '#c4b5fd' : '#6d28d9';
+    const lineColor = dark ? '#34d399' : '#047857';
+    return {
+      id: 'valueLabels',
+      afterDatasetsDraw: (chart: Chart) => {
+        const { ctx } = chart;
+        ctx.save();
+        ctx.font =
+          '600 11px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
+        ctx.textAlign = 'center';
+        chart.data.datasets.forEach((dataset, di) => {
+          const meta = chart.getDatasetMeta(di);
+          if (meta.hidden) return;
+          const esLinea = (dataset as any).type === 'line';
+          ctx.fillStyle = esLinea ? lineColor : barColor;
+          meta.data.forEach((el, i) => {
+            const v = Number(dataset.data[i] ?? 0);
+            if (!isFinite(v)) return;
+            const { x, y } = el.getProps(['x', 'y'], true) as {
+              x: number;
+              y: number;
+            };
+            // Línea: etiqueta arriba del punto. Barra: justo sobre el borde.
+            const offset = esLinea ? -10 : -6;
+            ctx.fillText(v.toFixed(2), x, y + offset);
+          });
+        });
+        ctx.restore();
+      },
+    };
+  }
+
+  /**
+   * Plugin inline: línea horizontal punteada de meta en 4.00 con etiqueta.
+   * Solo se dibuja si la meta cae dentro del rango visible del eje.
+   */
+  private buildMetaLinePlugin(dark: boolean): Plugin<'bar'> {
+    const color = dark ? 'rgba(251, 191, 36, 0.65)' : 'rgba(217, 119, 6, 0.7)';
+    const labelColor = dark ? '#fbbf24' : '#b45309';
+    const META = 4.0;
+    return {
+      id: 'metaLine',
+      afterDraw: (chart: Chart) => {
+        const scaleY = chart.scales['y'];
+        const area = chart.chartArea;
+        if (!scaleY || !area) return;
+        if (META < scaleY.min || META > scaleY.max) return;
+        const y = scaleY.getPixelForValue(META);
+        const { ctx } = chart;
+        ctx.save();
+        ctx.beginPath();
+        ctx.setLineDash([5, 4]);
+        ctx.lineWidth = 1.5;
+        ctx.strokeStyle = color;
+        ctx.moveTo(area.left, y);
+        ctx.lineTo(area.right, y);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        // Etiqueta "Meta 4.0" a la derecha.
+        ctx.font =
+          '600 10px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
+        ctx.fillStyle = labelColor;
+        ctx.textAlign = 'right';
+        ctx.textBaseline = 'bottom';
+        ctx.fillText('Meta 4.0', area.right - 2, y - 3);
+        ctx.restore();
       },
     };
   }

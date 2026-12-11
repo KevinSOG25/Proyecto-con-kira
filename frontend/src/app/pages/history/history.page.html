@@ -74,13 +74,33 @@
     <!-- Gráfica comparativa -->
     <div class="card mb-4">
       <div class="card-body">
-        <h3 class="chart-title">Evolución: promedio semestral vs. PGA acumulado</h3>
+        <div class="chart-header">
+          <h3 class="chart-title">Evolución: promedio semestral vs. PGA acumulado</h3>
+          <div class="chart-meta">
+            @if (tendencia(); as t) {
+              <span
+                class="trend-badge"
+                [class.trend-badge--up]="t.sube"
+                [class.trend-badge--down]="!t.sube"
+                title="Variación del promedio del último semestre respecto al anterior"
+              >
+                {{ t.sube ? '▲' : '▼' }}
+                {{ t.sube ? '+' : '' }}{{ t.delta.toFixed(2) }} vs. anterior
+              </span>
+            }
+            <span class="chart-legend">
+              <span class="cl-item"><span class="cl-swatch cl-swatch--bar"></span>Promedio</span>
+              <span class="cl-item"><span class="cl-swatch cl-swatch--line"></span>PGA acumulado</span>
+            </span>
+          </div>
+        </div>
         <div class="chart-wrap">
           <canvas
             baseChart
-            [type]="'line'"
+            [type]="'bar'"
             [data]="lineChartData()"
             [options]="lineChartOptions()"
+            [plugins]="lineChartPlugins()"
           ></canvas>
         </div>
       </div>
