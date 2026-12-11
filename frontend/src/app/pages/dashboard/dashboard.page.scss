@@ -158,19 +158,41 @@
 }
 .nota-badge--safe {
   background: var(--as-success-soft);
-  color: #065f46;
+  /* Verde oscuro legible en claro; emerald-400 en oscuro (var --as-success). */
+  color: #047857;
+  border: 1px solid color-mix(in srgb, var(--as-success) 35%, transparent);
 }
 .nota-badge--mid {
   background: var(--as-accent-soft);
   color: var(--as-accent-strong);
+  border: 1px solid color-mix(in srgb, var(--as-accent-strong) 30%, transparent);
 }
 .nota-badge--danger {
   background: var(--as-danger-soft);
-  color: #a12020;
+  color: #b91c1c;
+  border: 1px solid color-mix(in srgb, var(--as-danger) 35%, transparent);
 }
 .nota-badge--none {
   background: var(--as-surface-sunken);
   color: var(--as-text-subtle);
+  border: 1px solid var(--as-border);
+}
+
+/* En oscuro, el texto de los badges usa el tono claro de la variable del tema
+   (emerald-400 / red-400) para cumplir contraste AA sobre el fondo translúcido. */
+:host-context(html.dark) {
+  .nota-badge--safe {
+    color: var(--as-success);
+  }
+  .nota-badge--danger {
+    color: var(--as-danger);
+  }
+}
+
+/* Valores numéricos de Neto/Evaluado: legibles en ambos temas. */
+.risk-metric-value {
+  color: var(--as-text);
+  font-weight: 600;
 }
 
 /* ---- Próximas evaluaciones ---- */
