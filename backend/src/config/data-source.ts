@@ -11,6 +11,7 @@ import { DegreeAudit } from '../curriculum/entities/degree-audit.entity';
 import { SemesterHistory } from '../curriculum/entities/semester-history.entity';
 import { ApprovedCourse } from '../curriculum/entities/approved-course.entity';
 import { CalendarActivity } from '../calendar/entities/calendar-activity.entity';
+import { BacklogGame } from '../games/entities/backlog-game.entity';
 
 loadEnv();
 
@@ -40,6 +41,7 @@ export default new DataSource({
     SemesterHistory,
     ApprovedCourse,
     CalendarActivity,
+    BacklogGame,
   ],
   migrations: ['src/migrations/*.ts'],
   synchronize: false,

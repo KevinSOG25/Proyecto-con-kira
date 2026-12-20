@@ -14,6 +14,7 @@ import { WeeklyPlansModule } from './weekly-plans/weekly-plans.module';
 import { AnalyticsModule } from './analytics/analytics.module';
 import { CurriculumModule } from './curriculum/curriculum.module';
 import { SchedulesModule } from './schedules/schedules.module';
+import { GamesModule } from './games/games.module';
 
 @Module({
   imports: [
@@ -34,6 +35,7 @@ import { SchedulesModule } from './schedules/schedules.module';
     AnalyticsModule,
     CurriculumModule,
     SchedulesModule,
+    GamesModule,
   ],
 })
 export class AppModule {}
