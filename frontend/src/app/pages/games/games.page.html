@@ -1,0 +1,350 @@
+<div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-4">
+  <div>
+    <h2 class="page-title mb-1">🎮 Hoja de Ruta de Juegos</h2>
+    <p class="text-muted mb-0">Tu backlog organizado por carriles, cola y completados.</p>
+  </div>
+  <button class="btn btn-primary btn-sm" (click)="abrirAgregar()">+ Agregar juego</button>
+</div>
+
+@if (error()) {
+  <div class="alert alert-danger">{{ error() }}</div>
+}
+
+@if (loading()) {
+  <div class="text-center py-5">
+    <div class="spinner-border text-primary" role="status"></div>
+    <p class="text-muted mt-2">Cargando backlog…</p>
+  </div>
+} @else {
+
+  <!-- KPIs -->
+  <div class="row g-3 mb-4">
+    <div class="col-6 col-lg-3">
+      <div class="kpi-card">
+        <span class="kpi-label">Activos en cola</span>
+        <span class="kpi-value">{{ activos().length }}</span>
+        <span class="kpi-sub">PC {{ activosPC() }} · SW {{ activosSwitch() }} · Rot {{ activosRotacion() }}</span>
+      </div>
+    </div>
+    <div class="col-6 col-lg-3">
+      <div class="kpi-card">
+        <span class="kpi-label">Horas restantes</span>
+        <span class="kpi-value">{{ horasRestantes() }}h</span>
+        <span class="kpi-sub">estimadas en cola</span>
+      </div>
+    </div>
+    <div class="col-6 col-lg-3">
+      <div class="kpi-card">
+        <span class="kpi-label">Finalizados</span>
+        <span class="kpi-value accent-ok">{{ finalizados() }}</span>
+        <span class="kpi-sub">{{ porcentajeAvance() }}% de avance</span>
+      </div>
+    </div>
+    <div class="col-6 col-lg-3">
+      <div class="kpi-card">
+        <span class="kpi-label">No continuados</span>
+        <span class="kpi-value accent-warn">{{ abandonados() }}</span>
+        <span class="kpi-sub">pausados / dejados</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Tabs principales -->
+  <div class="tabs-main mb-3">
+    <button class="tab-btn" [class.active]="tab() === 'cola'" (click)="setTab('cola')">
+      Cola Activa ({{ activos().length }})
+    </button>
+    <button class="tab-btn" [class.active]="tab() === 'completados'" (click)="setTab('completados')">
+      Zona de Completados ({{ finalizados() + abandonados() }})
+    </button>
+  </div>
+
+  <!-- ===================== COLA ACTIVA ===================== -->
+  @if (tab() === 'cola') {
+
+    <!-- En curso ahora -->
+    @if (enCurso().length) {
+      <div class="encurso-block mb-4">
+        <h3 class="section-title">▶ En curso ahora</h3>
+        <div class="encurso-grid">
+          @for (g of enCurso(); track trackGame($index, g)) {
+            <div class="encurso-card">
+              <div class="ec-top">
+                <span class="ec-titulo">{{ g.titulo }}</span>
+                @if (g.esColoso) { <span class="badge-coloso">Coloso</span> }
+              </div>
+              <div class="ec-meta">{{ g.plataforma }} · {{ g.genero }} · {{ g.horasTexto }}</div>
+              <div class="ec-actions">
+                <button class="btn btn-sm btn-success" (click)="abrirCompletar(g, 'FINALIZADO')">✅ Finalicé</button>
+                <button class="btn btn-sm btn-outline-warning" (click)="abrirCompletar(g, 'ABANDONADO')">⏸️ No continué</button>
+              </div>
+            </div>
+          }
+        </div>
+      </div>
+    }
+
+    <!-- Filtros -->
+    <div class="filters mb-3">
+      <div class="carril-pills">
+        <button class="pill" [class.active]="carrilFiltro() === 'TODOS'" (click)="setCarril('TODOS')">Todos</button>
+        <button class="pill" [class.active]="carrilFiltro() === 'PC'" (click)="setCarril('PC')">Carril PC</button>
+        <button class="pill" [class.active]="carrilFiltro() === 'SWITCH'" (click)="setCarril('SWITCH')">Nintendo Switch</button>
+        <button class="pill" [class.active]="carrilFiltro() === 'ROTACION'" (click)="setCarril('ROTACION')">Rotación Libre</button>
+      </div>
+      <div class="filter-inputs">
+        <input
+          type="search"
+          class="form-control form-control-sm"
+          placeholder="Buscar por nombre o género…"
+          [ngModel]="busqueda()"
+          (ngModelChange)="busqueda.set($event)"
+        />
+        <select class="form-select form-select-sm" [ngModel]="faseFiltro()" (ngModelChange)="faseFiltro.set($event)">
+          <option value="">Todas las fases</option>
+          @for (f of fasesDisponibles(); track f) { <option [value]="f">{{ f }}</option> }
+        </select>
+        <select class="form-select form-select-sm" [ngModel]="plataformaFiltro()" (ngModelChange)="plataformaFiltro.set($event)">
+          <option value="">Todas las plataformas</option>
+          @for (p of plataformasDisponibles(); track p) { <option [value]="p">{{ p }}</option> }
+        </select>
+      </div>
+    </div>
+
+    @if (colaFiltrada().length === 0) {
+      <div class="card"><div class="card-body text-center text-muted py-4">
+        No hay juegos en cola con esos filtros.
+      </div></div>
+    }
+
+    <!-- Carriles -->
+    @for (carril of carrilesEnCola(); track carril) {
+      @if (colaDeCarril(carril).length) {
+        <div class="carril-block mb-4">
+          <h3 class="section-title">{{ carrilLabel[carril] }} ({{ colaDeCarril(carril).length }})</h3>
+          <div
+            class="game-list"
+            cdkDropList
+            (cdkDropListDropped)="drop(carril, $event)"
+          >
+            @for (g of colaDeCarril(carril); track trackGame($index, g); let i = $index) {
+              <div class="game-row" [class.game-row--coloso]="g.esColoso" cdkDrag>
+                <div class="gr-handle" cdkDragHandle title="Arrastra para reordenar">⠿</div>
+
+                <div class="gr-move">
+                  <button class="move-btn" (click)="mover(carril, g, -1)" [disabled]="i === 0" aria-label="Subir">↑</button>
+                  <button class="move-btn" (click)="mover(carril, g, 1)" [disabled]="i === colaDeCarril(carril).length - 1" aria-label="Bajar">↓</button>
+                </div>
+
+                <div class="gr-main">
+                  <div class="gr-title-row">
+                    <span class="gr-turno">{{ g.turno }}</span>
+                    <span class="gr-titulo">{{ g.titulo }}</span>
+                    @if (g.estado === 'EN_CURSO') { <span class="badge-encurso">En curso</span> }
+                    @if (g.esColoso) { <span class="badge-coloso">Coloso</span> }
+                  </div>
+                  <div class="gr-meta">
+                    <span class="chip-plat">{{ g.plataforma }}</span>
+                    <span>{{ g.genero }}</span>
+                    <span>· {{ g.horasTexto }}</span>
+                    @if (g.rolRitmo) { <span class="gr-rol">— {{ g.rolRitmo }}</span> }
+                  </div>
+                </div>
+
+                <div class="gr-actions">
+                  <button
+                    class="btn btn-sm"
+                    [class.btn-primary]="g.estado !== 'EN_CURSO'"
+                    [class.btn-outline-secondary]="g.estado === 'EN_CURSO'"
+                    (click)="toggleEnCurso(g)"
+                  >
+                    {{ g.estado === 'EN_CURSO' ? 'Pausar' : 'Jugar / En curso' }}
+                  </button>
+                  <button class="btn btn-sm btn-outline-success" (click)="abrirCompletar(g)">Completar</button>
+                  <button class="btn btn-sm btn-outline-secondary" (click)="abrirEditar(g)" title="Editar">✏️</button>
+                  <button class="btn btn-sm btn-outline-danger" (click)="eliminar(g)" title="Eliminar">🗑</button>
+                </div>
+              </div>
+            }
+          </div>
+        </div>
+      }
+    }
+  }
+
+  <!-- ===================== ZONA DE COMPLETADOS ===================== -->
+  @if (tab() === 'completados') {
+    <div class="filters mb-3">
+      <div class="carril-pills">
+        <button class="pill" [class.active]="completadoFiltro() === 'TODOS'" (click)="setCompletadoFiltro('TODOS')">Todos</button>
+        <button class="pill" [class.active]="completadoFiltro() === 'FINALIZADO'" (click)="setCompletadoFiltro('FINALIZADO')">Finalizados</button>
+        <button class="pill" [class.active]="completadoFiltro() === 'ABANDONADO'" (click)="setCompletadoFiltro('ABANDONADO')">No continuados</button>
+      </div>
+      <div class="filter-inputs">
+        <input
+          type="search"
+          class="form-control form-control-sm"
+          placeholder="Buscar…"
+          [ngModel]="busqueda()"
+          (ngModelChange)="busqueda.set($event)"
+        />
+      </div>
+    </div>
+
+    @if (completadosFiltrados().length === 0) {
+      <div class="card"><div class="card-body text-center text-muted py-4">
+        Aún no hay juegos en esta zona.
+      </div></div>
+    } @else {
+      <div class="done-grid">
+        @for (g of completadosFiltrados(); track trackGame($index, g)) {
+          <div class="done-card">
+            <div class="dc-top">
+              <span class="dc-titulo">{{ g.titulo }}</span>
+              @if (g.estado === 'FINALIZADO') {
+                <span class="badge-done badge-done--ok">Finalizado</span>
+              } @else {
+                <span class="badge-done badge-done--warn">No continuado</span>
+              }
+            </div>
+            <div class="dc-meta">
+              <span class="chip-plat">{{ g.plataforma }}</span>
+              <span>{{ g.horasTexto }}</span>
+              @if (g.fechaCierre) { <span>· {{ fechaCierreLabel(g) }}</span> }
+            </div>
+            @if (g.notaCierre) {
+              <p class="dc-nota">“{{ g.notaCierre }}”</p>
+            }
+            <div class="dc-actions">
+              <button class="btn btn-sm btn-outline-primary" (click)="devolverACola(g)">↩︎ Devolver a la cola</button>
+              <button class="btn btn-sm btn-outline-secondary" (click)="alternarCierre(g)">
+                {{ g.estado === 'FINALIZADO' ? 'Marcar No continuado' : 'Marcar Finalizado' }}
+              </button>
+            </div>
+          </div>
+        }
+      </div>
+    }
+  }
+}
+
+<!-- ===================== MODAL COMPLETAR ===================== -->
+@if (completarModal(); as cm) {
+  <div class="modal-backdrop-g" (click)="cerrarCompletar()"></div>
+  <div class="modal-g modal-g--sm" role="dialog" aria-modal="true">
+    <div class="mg-head">
+      <h2>Completar: {{ cm.titulo }}</h2>
+      <button class="icon-btn" (click)="cerrarCompletar()" aria-label="Cerrar">✕</button>
+    </div>
+    <div class="mg-body">
+      <div class="completar-opts">
+        <button
+          class="opt"
+          [class.opt--active-ok]="completarEstado() === 'FINALIZADO'"
+          (click)="completarEstado.set('FINALIZADO')"
+        >✅ Finalizado<small>Lo terminé</small></button>
+        <button
+          class="opt"
+          [class.opt--active-warn]="completarEstado() === 'ABANDONADO'"
+          (click)="completarEstado.set('ABANDONADO')"
+        >⏸️ No continuado<small>Lo dejé</small></button>
+      </div>
+      <label class="mg-field">
+        <span>Nota (opcional)</span>
+        <textarea
+          class="form-control"
+          rows="3"
+          placeholder="Reseña breve o motivo por el que no lo continuaste…"
+          [ngModel]="completarNota()"
+          (ngModelChange)="completarNota.set($event)"
+        ></textarea>
+      </label>
+    </div>
+    <div class="mg-foot">
+      <button class="btn btn-outline-secondary" (click)="cerrarCompletar()">Cancelar</button>
+      <button class="btn btn-primary" (click)="confirmarCompletar()">Mover a Completados</button>
+    </div>
+  </div>
+}
+
+<!-- ===================== MODAL AGREGAR / EDITAR ===================== -->
+@if (editModal()) {
+  <div class="modal-backdrop-g" (click)="cerrarEdit()"></div>
+  <div class="modal-g" role="dialog" aria-modal="true">
+    <div class="mg-head">
+      <h2>{{ editId() ? 'Editar juego' : 'Agregar juego' }}</h2>
+      <button class="icon-btn" (click)="cerrarEdit()" aria-label="Cerrar">✕</button>
+    </div>
+    <div class="mg-body">
+      <label class="mg-field">
+        <span>Título</span>
+        <input type="text" class="form-control" [ngModel]="form().titulo" (ngModelChange)="setFormField('titulo', $event)" />
+      </label>
+      <div class="mg-grid">
+        <label class="mg-field">
+          <span>Carril</span>
+          <select class="form-select" [ngModel]="form().carril" (ngModelChange)="setFormField('carril', $event)">
+            <option value="PC">PC</option>
+            <option value="SWITCH">Switch</option>
+            <option value="ROTACION">Rotación libre</option>
+          </select>
+        </label>
+        <label class="mg-field">
+          <span>Plataforma</span>
+          <select class="form-select" [ngModel]="form().plataforma" (ngModelChange)="setFormField('plataforma', $event)">
+            <option value="Steam">Steam</option>
+            <option value="GOG">GOG</option>
+            <option value="Epic">Epic</option>
+            <option value="Switch">Switch</option>
+            <option value="Otra">Otra</option>
+          </select>
+        </label>
+      </div>
+      <div class="mg-grid">
+        <label class="mg-field">
+          <span>Fase</span>
+          <input type="text" class="form-control" placeholder="ej. Fase 3" [ngModel]="form().fase" (ngModelChange)="setFormField('fase', $event)" />
+        </label>
+        <label class="mg-field">
+          <span>Género</span>
+          <input type="text" class="form-control" [ngModel]="form().genero" (ngModelChange)="setFormField('genero', $event)" />
+        </label>
+      </div>
+      <div class="mg-grid">
+        <label class="mg-field">
+          <span>Horas (texto)</span>
+          <input type="text" class="form-control" placeholder="ej. 50-70h" [ngModel]="form().horasTexto" (ngModelChange)="setFormField('horasTexto', $event)" />
+        </label>
+        <label class="mg-field">
+          <span>Horas (número)</span>
+          <input type="number" min="0" step="1" class="form-control" [ngModel]="form().horasEstimadas" (ngModelChange)="setFormField('horasEstimadas', $event)" />
+        </label>
+      </div>
+      <div class="mg-grid">
+        <label class="mg-field">
+          <span>Estado inicial</span>
+          <select class="form-select" [ngModel]="form().estado" (ngModelChange)="setFormField('estado', $event)">
+            <option value="PENDIENTE">Pendiente</option>
+            <option value="EN_CURSO">En curso</option>
+            <option value="FINALIZADO">Finalizado</option>
+            <option value="ABANDONADO">No continuado</option>
+          </select>
+        </label>
+        <label class="mg-field mg-check">
+          <input type="checkbox" [ngModel]="form().esColoso" (ngModelChange)="setFormField('esColoso', $event)" />
+          <span>Es coloso (&gt;45h)</span>
+        </label>
+      </div>
+      <label class="mg-field">
+        <span>Rol en el ritmo</span>
+        <input type="text" class="form-control" [ngModel]="form().rolRitmo" (ngModelChange)="setFormField('rolRitmo', $event)" />
+      </label>
+    </div>
+    <div class="mg-foot">
+      <button class="btn btn-outline-secondary" (click)="cerrarEdit()" [disabled]="saving()">Cancelar</button>
+      <button class="btn btn-primary" (click)="guardar()" [disabled]="saving() || !formValido()">
+        {{ saving() ? 'Guardando…' : (editId() ? 'Guardar cambios' : 'Agregar') }}
+      </button>
+    </div>
+  </div>
+}
